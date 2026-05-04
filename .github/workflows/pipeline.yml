@@ -1,0 +1,46 @@
+name: HOLY_5M Pipeline
+
+on:
+  schedule:
+    # Every 15 min, Mon-Fri + Sun (forex opens ~Sun 22:00 UTC, closes Fri 22:00 UTC)
+    - cron: "*/15 * * * 0-5"
+  workflow_dispatch: {}  # allow manual trigger from Actions tab
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: write  # needed to commit alerts/ back
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Run pipeline
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python pipeline.py
+
+      - name: Commit alerts back
+        run: |
+          git config user.name  "holy5m-bot"
+          git config user.email "holy5m-bot@users.noreply.github.com"
+          git add alerts/
+          if ! git diff --cached --quiet; then
+            git commit -m "auto: pipeline run [skip ci]"
+            git push
+          else
+            echo "No changes to commit."
+          fi
